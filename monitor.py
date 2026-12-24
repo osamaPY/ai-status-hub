@@ -388,11 +388,18 @@ def parse_gemini_service(raw: bytes, config: ServiceConfig, sample_time: datetim
         for product in incident.get("product_scope") or []:
             components.append({"name": str(product), "status": incident.get("level")})
 
-    updated_at = source.get("updated_at") if isinstance(source.get("updated_at"), str) else (
-        service_updated_at
-        if isinstance(service_updated_at, str)
-        else (latest_dt.isoformat().replace("+00:00", "Z") if latest_dt else utciso(sample_time))
-    )
+    if isinstance(source.get("updated_at"), str):
+        updated_at = source["updated_at"]
+        reported = True
+    elif isinstance(service_updated_at, str):
+        updated_at = service_updated_at
+        reported = True
+    elif latest_dt:
+        updated_at = latest_dt.isoformat().replace("+00:00", "Z")
+        reported = True
+    else:
+        updated_at = utciso(sample_time)
+        reported = False
 
     return CheckResult(
         service=config.name,
@@ -403,6 +410,7 @@ def parse_gemini_service(raw: bytes, config: ServiceConfig, sample_time: datetim
         raw_score=score_from_level(overall_level),
         confidence=0.95,
         updated_at=updated_at,
+        updated_at_from_source=reported,
         source_url=config.source_url,
         level=overall_level,
         latest_incident_link=latest_link,

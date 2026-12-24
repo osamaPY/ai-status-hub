@@ -4,6 +4,7 @@
 
 - Rebranded the project as AI Status Hub for clearer GitHub search and sharing.
 - Updated public URLs, package metadata, console command, dashboard title, Open Graph assets, and workflow name for the new repository name.
+- Gemini checks now record whether `updated_at` came from the source feed, so a missing source timestamp shows as unavailable instead of silently displaying the sampling time.
 
 ## 0.1.0 - 2026-06-19
 

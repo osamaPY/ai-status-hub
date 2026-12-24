@@ -97,6 +97,54 @@ class MonitorParserTests(unittest.TestCase):
                 self.assertIn(field("Source updated", *expected), html)
                 self.assertIn(field("Sampled", *rendered_time(2)), html)
 
+    def test_gemini_source_time_provenance(self) -> None:
+        sampled = "2026-06-19T02:00:00Z"
+        earlier = "2026-06-19T01:00:00Z"
+
+        def rendered_time(hour: int) -> tuple[str, str]:
+            local = f"2026-06-19 {hour + 8:02}:00:00"
+            utc = f"2026-06-19 {hour:02}:00:00 UTC"
+            return f"{local} Beijing / {utc}", f"{local} 北京时间 / {utc}"
+
+        def field(label: str, en: str, zh: str) -> str:
+            return f'>{label}</dt><dd data-i18n-en="{en}" data-i18n-zh="{zh}">{en}</dd>'
+
+        unavailable = ("Unavailable", "暂无数据")
+        incident = {
+            "id": "g1",
+            "service_name": "Gemini",
+            "severity": "high",
+            "status_impact": "SERVICE_DISRUPTION",
+            "begin": earlier,
+        }
+        cases = [
+            ([], False, unavailable, sampled),
+            ({"incidents": []}, False, unavailable, sampled),
+            ({"incidents": [], "updated_at": None}, False, unavailable, sampled),
+            ({"incidents": [], "updated_at": earlier}, True, rendered_time(1), earlier),
+            ({"incidents": [], "updated_at": sampled}, True, rendered_time(2), sampled),
+            ({"incidents": [], "summary": {"updated_at": earlier}}, True, rendered_time(1), earlier),
+            ({"incidents": [incident]}, True, rendered_time(1), "2026-06-19T01:00:00Z"),
+            ({"incidents": [{**incident, "begin": None}]}, False, unavailable, sampled),
+        ]
+        for payload, reported, expected, updated_at in cases:
+            with self.subTest(payload=payload), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                result = parse_gemini_service(
+                    json.dumps(payload).encode(), service("Gemini", "gemini"), SAMPLE_TIME
+                )
+                if isinstance(payload, dict) and payload.get("incidents"):
+                    self.assertEqual(result.level, "critical")
+                write_last_run(root, [result], [])
+                render_public_page(root / "last_run.json", root / "public")
+                row = json.loads((root / "public/last_run.json").read_text())["services"][0]
+                self.assertIs(row.get("updated_at_from_source"), reported)
+                self.assertEqual(row["time"], sampled)
+                self.assertEqual(row["updated_at"], updated_at)
+                html = (root / "public/index.html").read_text(encoding="utf-8")
+                self.assertIn(field("Source updated", *expected), html)
+                self.assertIn(field("Sampled", *rendered_time(2)), html)
+
     def test_statuspage_error_without_message_has_no_provider_time(self) -> None:
         from unittest import mock
         import monitor
