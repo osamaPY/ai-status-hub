@@ -121,6 +121,8 @@ class MonitorParserTests(unittest.TestCase):
             ([], False, unavailable, sampled),
             ({"incidents": []}, False, unavailable, sampled),
             ({"incidents": [], "updated_at": None}, False, unavailable, sampled),
+            ({"incidents": [], "updated_at": ""}, False, unavailable, sampled),
+            ({"incidents": [], "summary": {"updated_at": ""}}, False, unavailable, sampled),
             ({"incidents": [], "updated_at": earlier}, True, rendered_time(1), earlier),
             ({"incidents": [], "updated_at": sampled}, True, rendered_time(2), sampled),
             ({"incidents": [], "summary": {"updated_at": earlier}}, True, rendered_time(1), earlier),
@@ -165,6 +167,31 @@ class MonitorParserTests(unittest.TestCase):
             self.assertIs(row.get("updated_at_from_source"), False)
             self.assertEqual(row["time"], row["updated_at"])
             self.assertEqual(row["level"], "unknown")
+
+    def test_gemini_collection_failure_has_no_provider_time(self) -> None:
+        from unittest import mock
+        import monitor
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store = Store(root / "monitor.db")
+            try:
+                with (
+                    mock.patch("monitor.load_services", return_value=[service("Gemini", "gemini")]),
+                    mock.patch("monitor.fetch_with_retry", side_effect=TimeoutError()),
+                    mock.patch("monitor.DEFAULT_REPORT_DIR", root / "reports"),
+                ):
+                    snapshot = monitor.run_once(store, root / "config", root / "output", root / "public")
+            finally:
+                store.close()
+            row = snapshot["services"][0]
+            # A timed-out collection has no provider time: the sampled time must
+            # not be presented as source-reported (#48).
+            self.assertIs(row.get("updated_at_from_source"), False)
+            self.assertEqual(row["time"], row["updated_at"])
+            self.assertEqual(row["level"], "unknown")
+            page = (root / "public/index.html").read_text(encoding="utf-8")
+            self.assertIn('>Source updated</dt><dd data-i18n-en="Unavailable" data-i18n-zh="暂无数据">Unavailable</dd>', page)
 
     def test_statuspage_recovery_stays_with_the_configured_service(self) -> None:
         from unittest import mock

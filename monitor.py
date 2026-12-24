@@ -388,10 +388,11 @@ def parse_gemini_service(raw: bytes, config: ServiceConfig, sample_time: datetim
         for product in incident.get("product_scope") or []:
             components.append({"name": str(product), "status": incident.get("level")})
 
-    if isinstance(source.get("updated_at"), str):
-        updated_at = source["updated_at"]
+    source_updated_at = source.get("updated_at")
+    if isinstance(source_updated_at, str) and source_updated_at.strip():
+        updated_at = source_updated_at
         reported = True
-    elif isinstance(service_updated_at, str):
+    elif isinstance(service_updated_at, str) and service_updated_at.strip():
         updated_at = service_updated_at
         reported = True
     elif latest_dt:
@@ -2002,7 +2003,7 @@ def run_once(store: Store, config_path: Path, output_dir: Path, public_dir: Path
                 error=str(exc),
             )
 
-        if config.kind == "statuspage" and result.error is not None:
+        if config.kind in ("statuspage", "gemini") and result.error is not None:
             result.updated_at = result.time
             result.updated_at_from_source = False
         if result.level == "unknown":
